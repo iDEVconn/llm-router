@@ -1,7 +1,7 @@
 {
   "name": "@idevconn/llm-router",
   "version": "0.14.0",
-  "description": "Library-agnostic LLM router: provider-neutral strategy interface + registry with env-driven platform selection and BYOK support. Opt-in adapters for Gemini, Claude, Grok, ChatGPT, and DeepSeek via subpath exports.",
+  "description": "Library-agnostic LLM router: provider-neutral strategy interface + registry with env-driven platform selection and BYOK support. Opt-in adapters for Gemini, Claude, Grok, ChatGPT, DeepSeek, and OpenRouter via subpath exports.",
   "license": "Apache-2.0",
   "author": "iDEVconn",
   "repository": {
@@ -21,6 +21,7 @@
     "grok",
     "chatgpt",
     "deepseek",
+    "openrouter",
     "byok",
     "strategy"
   ],
@@ -87,6 +88,16 @@
       "require": {
         "types": "./dist/deepseek.d.cts",
         "default": "./dist/deepseek.cjs"
+      }
+    },
+    "./openrouter": {
+      "import": {
+        "types": "./dist/openrouter.d.ts",
+        "default": "./dist/openrouter.js"
+      },
+      "require": {
+        "types": "./dist/openrouter.d.cts",
+        "default": "./dist/openrouter.cjs"
       }
     },
     "./embeddings/pgvector": {

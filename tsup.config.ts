@@ -8,6 +8,7 @@ export default defineConfig({
     grok: "src/grok/index.ts",
     chatgpt: "src/chatgpt/index.ts",
     deepseek: "src/deepseek/index.ts",
+    openrouter: "src/openrouter/index.ts",
     "embeddings/pgvector": "src/embeddings/pgvector/index.ts",
   },
   format: ["esm", "cjs"],

@@ -5,7 +5,7 @@ Library-agnostic LLM router. Provider-neutral `LlmStrategy` interface + `LlmRegi
 ## Features
 
 - Pure router core: zero SDK dependencies on the main entry. Just types + `LlmRegistry`.
-- Subpath adapters: `@idevconn/llm-router/gemini`, `/claude`, `/grok`, `/chatgpt`, `/deepseek`. Each declares its SDK as an **optional** peer dependency, so consumers install only what they need.
+- Subpath adapters: `@idevconn/llm-router/gemini`, `/claude`, `/grok`, `/chatgpt`, `/deepseek`, `/openrouter`. Each declares its SDK as an **optional** peer dependency, so consumers install only what they need.
 - BYOK first-class: every strategy accepts a per-call `apiKey` that overrides the platform key for that one request.
 - Platform-fallback fully optional: pass `platform: null` to `LlmRegistry` to require BYOK from every caller — useful for SaaS that doesn't subsidize AI usage.
 - Streaming (`onToken`) and reasoning/thinking (`thinking`) request options, and call cancellation (`signal`) — provider-agnostic on `LlmGenerateOptions`, implemented per-provider where the underlying SDK actually supports it (see [Streaming and reasoning/thinking](#streaming-and-reasoningthinking)).
@@ -24,7 +24,7 @@ npm install @idevconn/llm-router
 npm install @google/generative-ai   # for Gemini (direct API / BYOK)
 npm install @google/genai           # optional; only for GeminiStrategy({ connection: "vertex" })
 npm install @anthropic-ai/sdk       # for Claude
-npm install openai                  # for Grok, ChatGPT, and DeepSeek (all OpenAI-compatible)
+npm install openai                  # for Grok, ChatGPT, DeepSeek, and OpenRouter (all OpenAI-compatible)
 npm install pg                      # for the pgvector VectorStore adapter
 ```
 
@@ -94,8 +94,8 @@ Exactly one of `prompt` / `messages` must be set — both, or neither,
 throws `InvalidGenerateOptionsError` before any network call. When
 `messages` is used, `attachments` apply only to the **last** turn (same
 place they'd land if you were building that turn as a single-turn
-`prompt` call). All 5 built-in strategies (Claude, Gemini, ChatGPT, Grok,
-DeepSeek) implement `messages` natively — none of them throw
+`prompt` call). All built-in strategies (Claude, Gemini, ChatGPT, Grok,
+DeepSeek, OpenRouter) implement `messages` natively — none of them throw
 `UnsupportedMultiTurnError` (that error exists for custom third-party
 strategies that choose not to support it).
 
@@ -152,6 +152,7 @@ Per-provider support (check `strategy.capabilities` for `'streaming'`/`'thinking
 | ChatGPT | ✅ `stream:true` | `effort` only (`reasoning_effort`). Chat Completions never returns a reasoning trace — `response.thinking` is always `undefined` for this strategy. | ✅ |
 | Grok | ✅ `stream:true` | **Not implemented.** xAI's reasoning-effort parameter contract could not be verified against primary documentation — any `thinking` request throws `UnsupportedThinkingModeError` until this is confirmed against docs.x.ai. | ✅ |
 | DeepSeek | ✅ `stream:true` | **Not implemented as a request option**, same reason as Grok. `deepseek-reasoner`'s `reasoning_content` is instead surfaced passively via `response.thinking` whenever the model returns it — inherent to the model, not caller-controlled. | ✅ |
+| OpenRouter | ✅ `stream:true` | `effort` only (`reasoning_effort`). `reasoning_content` is surfaced via `response.thinking` when the upstream model returns it. Capability tags are adapter transport hints — pick an explicit `model` slug for guarantees. | ✅ |
 
 ```ts
 const stream = await strategy.generate({
@@ -180,7 +181,7 @@ account for the tokens spent:
   rough `Math.ceil(chars / 4)` estimate (`usageEstimated: true`). In
   practice: Claude reports input tokens on `message_start` but output
   tokens only near the end; Gemini attaches `usageMetadata` to stream
-  chunks when the server sends it; ChatGPT/Grok/DeepSeek report usage only
+  chunks when the server sends it;   ChatGPT/Grok/DeepSeek/OpenRouter report usage only
   in the final chunk, so a mid-stream abort is almost always estimated
   (usage is reported only if that final usage chunk had already arrived).
   Provider-reported numbers mean the same as on a normal response: Claude's
@@ -232,6 +233,52 @@ try {
   throw err;
 }
 ```
+
+## OpenRouter
+
+`OpenRouterStrategy` (`@idevconn/llm-router/openrouter`) speaks OpenRouter's
+OpenAI-compatible chat completions API. It uses the same optional `openai` peer
+dependency as ChatGPT, Grok, and DeepSeek, with `baseURL` defaulting to
+`https://openrouter.ai/api/v1`.
+
+Use `defaultModel: "openrouter/free"` (also the adapter default) for OpenRouter's
+[Free Models Router](https://openrouter.ai/docs/faq), or pass any explicit slug
+(`meta-llama/llama-3.3-70b-instruct:free`, `anthropic/claude-sonnet-4.5`, …) on
+`generate({ model })`. Free vs paid is entirely the model string — there is no
+separate paid/free strategy class and no `models[]` fallback field in v1.
+
+Optional attribution headers (`HTTP-Referer`, `X-OpenRouter-Title`) are set on
+the OpenAI SDK client via constructor options (`httpReferer`, `appTitle`).
+
+Images attach as `image_url` parts; PDFs attach as `file` parts with a
+`data:application/pdf;base64,...` payload, per OpenRouter's chat API.
+
+```ts
+import { LlmRegistry } from "@idevconn/llm-router";
+import { OpenRouterStrategy } from "@idevconn/llm-router/openrouter";
+
+const registry = new LlmRegistry({
+  strategies: [
+    new OpenRouterStrategy({
+      apiKey: process.env.OPENROUTER_API_KEY,
+      defaultModel: "openrouter/free",
+      httpReferer: "https://myapp.example",
+      appTitle: "My App",
+    }),
+  ],
+  platform: "openrouter",
+  providerEnvKeys: { openrouter: "OPENROUTER_API_KEY" },
+});
+
+await registry.getPlatform().generate({ prompt: "Hello" });
+```
+
+**Migrating from `ChatGptStrategy` + OpenRouter `baseURL`:** switch to
+`OpenRouterStrategy` for `providerName: "openrouter"`, PDF attachments, optional
+OpenRouter headers, and `reasoning_content` mapped to `response.thinking`. Your
+registry, decorators, and `LlmGenerateOptions` stay the same.
+
+Never ship `OPENROUTER_API_KEY` to browsers — treat it like any platform secret.
 
 ## Adding a custom provider
 
