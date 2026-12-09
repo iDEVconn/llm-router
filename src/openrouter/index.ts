@@ -28,6 +28,9 @@ const SUPPORTED_EFFORT_LEVELS = new Set<string>(["low", "medium", "high"]);
 
 interface OpenRouterDelta {
   content?: string | null;
+  /** OpenRouter's plaintext reasoning field. */
+  reasoning?: string | null;
+  /** Legacy alias some upstream providers still emit. */
   reasoning_content?: string | null;
 }
 
@@ -39,7 +42,14 @@ interface OpenRouterStreamChunk {
 
 interface OpenRouterCompletionMessage {
   content?: string | null;
+  /** OpenRouter's plaintext reasoning field. */
+  reasoning?: string | null;
+  /** Legacy alias some upstream providers still emit. */
   reasoning_content?: string | null;
+}
+
+function reasoningText(part: OpenRouterDelta | OpenRouterCompletionMessage | undefined): string | undefined {
+  return part?.reasoning || part?.reasoning_content || undefined;
 }
 
 function resolveReasoningEffort(
@@ -206,7 +216,7 @@ export class OpenRouterStrategy implements LlmStrategy {
             messages: messages as any,
             stream: true,
             stream_options: { include_usage: true },
-            ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
+            ...(reasoningEffort ? { reasoning: { effort: reasoningEffort } } : {}),
             ...(opts.maxTokens !== undefined ? { max_tokens: opts.maxTokens } : {}),
           },
           requestOptions,
@@ -227,7 +237,7 @@ export class OpenRouterStrategy implements LlmStrategy {
               console.warn("openrouter onToken callback threw; ignoring", err);
             }
           }
-          if (delta?.reasoning_content) reasoning += delta.reasoning_content;
+          reasoning += reasoningText(delta) ?? "";
           if (chunk.choices?.[0]?.finish_reason) finishReason = chunk.choices[0].finish_reason;
           if (chunk.usage) {
             usage = chunk.usage;
@@ -268,7 +278,7 @@ export class OpenRouterStrategy implements LlmStrategy {
         model: modelName,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         messages: messages as any,
-        ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
+        ...(reasoningEffort ? { reasoning: { effort: reasoningEffort } } : {}),
         ...(opts.maxTokens !== undefined ? { max_tokens: opts.maxTokens } : {}),
       },
       requestOptions,
@@ -277,7 +287,7 @@ export class OpenRouterStrategy implements LlmStrategy {
     const message = response.choices[0]?.message as OpenRouterCompletionMessage | undefined;
     const raw = message?.content ?? "";
     const text = typeof raw === "string" ? raw : "";
-    const thinking = message?.reasoning_content ?? undefined;
+    const thinking = reasoningText(message);
 
     return this.toResponse(
       text,
