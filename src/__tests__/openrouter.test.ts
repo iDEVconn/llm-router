@@ -174,7 +174,18 @@ describe("OpenRouterStrategy", () => {
     expect(openAiConstructors[0]!.baseURL).toBe("https://openrouter.ai/api/v1");
   });
 
-  it("surfaces reasoning_content on blocking responses", async () => {
+  it("surfaces reasoning on blocking responses", async () => {
+    mockChatCompletionsCreate.mockResolvedValueOnce({
+      choices: [{ message: { content: "answer", reasoning: "trace" } }],
+      model: "deepseek/deepseek-r1",
+      usage: { prompt_tokens: 2, completion_tokens: 3 },
+    });
+    const strategy = new OpenRouterStrategy({ apiKey: "k" });
+    const result = await strategy.generate({ prompt: "p" });
+    expect(result.thinking).toBe("trace");
+  });
+
+  it("falls back to legacy reasoning_content on blocking responses", async () => {
     mockChatCompletionsCreate.mockResolvedValueOnce({
       choices: [{ message: { content: "answer", reasoning_content: "trace" } }],
       model: "deepseek/deepseek-r1",
@@ -212,7 +223,19 @@ describe("OpenRouterStrategy", () => {
   });
 
   describe("streaming", () => {
-    it("forwards content deltas and accumulates reasoning_content", async () => {
+    it("accumulates reasoning deltas", async () => {
+      mockChatCompletionsCreate.mockResolvedValueOnce(
+        asyncChunks([
+          { choices: [{ delta: { reasoning: "r1" } }], model: "m" },
+          { choices: [{ delta: { content: "A", reasoning: "r2" }, finish_reason: "stop" }], model: "m" },
+        ]),
+      );
+      const strategy = new OpenRouterStrategy({ apiKey: "k" });
+      const result = await strategy.generate({ prompt: "hi", onToken: () => {} });
+      expect(result.thinking).toBe("r1r2");
+    });
+
+    it("forwards content deltas and accumulates legacy reasoning_content", async () => {
       mockChatCompletionsCreate.mockResolvedValueOnce(
         asyncChunks([
           { choices: [{ delta: { content: "A", reasoning_content: "r1" } }], model: "m" },
@@ -234,7 +257,7 @@ describe("OpenRouterStrategy", () => {
   });
 
   describe("thinking", () => {
-    it("maps effort onto reasoning_effort", async () => {
+    it("maps effort onto reasoning.effort", async () => {
       mockChatCompletionsCreate.mockResolvedValueOnce({
         choices: [{ message: { content: "ok" } }],
         model: "m",
@@ -242,7 +265,7 @@ describe("OpenRouterStrategy", () => {
       });
       const strategy = new OpenRouterStrategy({ apiKey: "k" });
       await strategy.generate({ prompt: "hi", thinking: { type: "effort", level: "medium" } });
-      expect(mockChatCompletionsCreate.mock.calls[0]![0].reasoning_effort).toBe("medium");
+      expect(mockChatCompletionsCreate.mock.calls[0]![0].reasoning).toEqual({ effort: "medium" });
     });
 
     it("throws UnsupportedThinkingModeError for adaptive, no network call", async () => {
