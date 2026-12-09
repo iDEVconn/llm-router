@@ -1,5 +1,11 @@
 # @idevconn/llm-router
 
+## 0.15.1
+
+### Patch Changes
+
+- 34d11ad: Publish `CHANGELOG.md` in the npm package (added to `files`) so registries show the changelog.
+
 ## 0.15.0
 
 ### Minor Changes
