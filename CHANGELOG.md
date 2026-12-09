@@ -1,5 +1,20 @@
 # @idevconn/llm-router
 
+## 0.15.0
+
+### Minor Changes
+
+- e8a311e: Add OpenRouter as an opt-in LLM provider strategy through the existing LlmStrategy and LlmRegistry contracts.
+  
+  - Support automatic free model selection and explicit free or paid models.
+  - Support streaming, cancellation, BYOK, images, and PDF attachments.
+  - Add the @idevconn/llm-router/openrouter subpath export.
+  - Preserve existing public contracts, provider implementations, and default behaviors.
+
+### Patch Changes
+
+- 7010f0b: OpenRouter: send effort as `reasoning: { effort }` and read reasoning text from `reasoning` (falling back to legacy `reasoning_content`) so `thinking` is populated.
+
 ## 0.14.0
 
 ### Minor Changes
