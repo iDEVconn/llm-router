@@ -5,6 +5,7 @@ coverage
 .nx
 .DS_Store
 *.tsbuildinfo
+*.tgz
 
 # editor
 .vscode
